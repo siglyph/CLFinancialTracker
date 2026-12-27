@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}More · Chateau Leonor{% endblock %}
+{% block page_class %}page-narrow{% endblock %}
+{% block content %}
+<h1>More</h1>
+<ul class="choices">
+  <li><a class="choice" href="/settings/categories"><span><strong>Categories</strong> Add, rename or hide them.</span></a></li>
+  <li><a class="choice" href="/settings/people"><span><strong>People and passwords</strong> {{ people|length }} {{ "person" if people|length == 1 else "people" }} can sign in.</span></a></li>
+</ul>
+<h2>Backup</h2>
+<p>A copy of the books is kept on the server every day{% if last_backup %}, most recently on {{ last_backup.stem[6:] }}{% endif %}. If the server itself is lost, those copies go with it, so download one now and then and keep it somewhere else.</p>
+<form method="post" action="/settings/backup" data-no-lock><button class="button">Download everything</button></form>
+<h2>Reading receipts</h2>
+<p>{% if settings.can_read_receipts %}On, using {{ settings.claude_model }}. Photos are sent to Anthropic to be read.{% else %}Off. Add ANTHROPIC_API_KEY on the server to switch it on.{% endif %}</p>
+<form method="post" action="/logout"><button class="button">Sign out {{ user.display_name }}</button></form>
+{% endblock %}

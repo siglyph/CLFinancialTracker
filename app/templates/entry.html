@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% set photos = entry.attachments|selectattr("kind", "equalto", "photo")|list %}
+{% set files = entry.attachments|selectattr("kind", "equalto", "report")|list %}
+{% block title %}No. {{ entry.id }} {{ entry|title_of }} · Chateau Leonor{% endblock %}
+{% block page_class %}{{ "page-photo" if photos else "page-form" }}{% endblock %}
+{% block scripts %}{% if photos %}<script type="module" src="{{ static('js/entry-form.js') }}"></script>{% endif %}{% endblock %}
+{% block content %}
+{{ ui.problems([problem] if problem else []) }}
+{% if entry.status == "void" %}
+<div class="notice notice-bad notice-row"><p>{{ "Removed. This is not counted in the books." if entry.confirmed_at else "Discarded. This was never in the books." }}</p>
+  <form method="post" action="/entries/{{ entry.id }}/restore"><button class="button button-small">Bring it back</button></form></div>
+{% endif %}
+<div class="form-grid">
+{% if photos %}
+<div class="photos">
+  {% for photo in photos %}
+  <a class="photo" href="/files/{{ photo.id }}" target="_blank" rel="noopener" data-zoom><img src="/files/{{ photo.id }}" alt="Receipt photo {{ loop.index }} of {{ photos|length }}"></a>
+  {% endfor %}
+</div>
+{% endif %}
+<article>
+  <h1>{{ entry|title_of }}</h1>
+  <p class="heading-note"><a href="/day/{{ entry.business_date }}">{{ entry.business_date|long_day }}</a> · No. {{ entry.id }} · {{ source_names[entry.source] }}</p>
+
+  <table class="ledger items">
+    <thead><tr><th scope="col">Item</th><th scope="col" class="num">Amount</th></tr></thead>
+    <tbody>
+      {% for item in entry.lines %}
+      <tr><td>{{ item.description or (item.category.name if item.category else "Item") }}{% if item.quantity %} <span class="line-count">× {{ item.quantity }}</span>{% endif %}
+        {% if item.category %}<span class="row-note">{{ item.category.full_name }}</span>{% endif %}</td>
+        <td class="num">{{ item.amount|pesos }}</td></tr>
+      {% endfor %}
+    </tbody>
+    <tfoot><tr><th scope="row">Total {{ "in" if entry.kind == "in" else "out" }}</th><td class="num {{ 'ink-in' if entry.kind == 'in' else 'ink-out' }}">{{ (entry.total if entry.kind == "in" else -entry.total)|signed }}</td></tr></tfoot>
+  </table>
+
+  <dl class="facts">
+    <div><dt>{{ "Paid with" if entry.kind == "out" else "Received as" }}</dt>
+      <dd>{% for name, amount in [("Cash", entry.paid_cash), ("GCash", entry.paid_gcash), ("Bank or card", entry.paid_other)] if amount %}{{ name }}{% if amount != entry.total %} {{ amount|pesos }}{% endif %}{% if not loop.last %}, {% endif %}{% else %}Not said{% endfor %}</dd></div>
+    {% if entry.printed_total is not none and entry.printed_total != entry.total %}<div><dt>Total on the paper</dt><dd>{{ entry.printed_total|pesos }}</dd></div>{% endif %}
+    {% if entry.raw and entry.raw.discount %}<div><dt>Discounts given</dt><dd>{{ entry.raw.discount|pesos }}</dd></div>{% endif %}
+    {% if entry.note %}<div><dt>Note</dt><dd class="note">{{ entry.note }}</dd></div>{% endif %}
+    {% for file in files %}<div><dt>Original file</dt><dd><a href="/files/{{ file.id }}">{{ file.original_name }}</a></dd></div>{% endfor %}
+  </dl>
+
+  {% if entry.status == "confirmed" %}
+  <div class="actions">
+    <a class="button button-main" href="/entries/{{ entry.id }}/edit">Change</a>
+    <form method="post" action="/entries/{{ entry.id }}/remove" data-confirm="Remove this entry from the books? You can bring it back later.">
+      <button class="button button-danger">Remove</button></form>
+  </div>
+  {% endif %}
+
+  <h2>History</h2>
+  <ul class="history">
+    {% for event in entry.events|reverse %}
+    <li><span>{{ event.text }}</span> <span class="row-note">{{ event.user.display_name if event.user else "The app" }}, {{ event.at|moment }}</span></li>
+    {% endfor %}
+  </ul>
+</article>
+</div>
+{% endblock %}

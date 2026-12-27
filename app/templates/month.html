@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% set name = report.first.strftime("%B %Y") %}
+{% block title %}{{ name }} · Chateau Leonor{% endblock %}
+{% block scripts %}<script type="module" src="{{ static('js/chart.js') }}"></script>{% endblock %}
+{% block page_class %}page-month{% endblock %}
+
+{% macro versus(now, before, word) %}
+{%- if word -%}
+{%- if now == before %}Same as <span class="nowrap">{{ word }}</span>{% else %}{{ (now - before)|abs|pesos }} {{ "more" if now > before else "less" }} than <span class="nowrap">{{ word }}</span>{% endif -%}
+{%- endif -%}
+{% endmacro %}
+
+{% macro breakdown(title, rows, kind) %}
+<section class="breakdown">
+  <h2>{{ title }}</h2>
+  {% if rows %}
+  {% set top = rows[0].amount if rows[0].amount > 0 else 1 %}
+  <ul class="ledger bars bars-{{ kind }}">
+    {% for row in rows %}
+    <li>
+      <a class="bar-row" href="/entries?category={{ row.id }}&amp;start={{ report.first }}&amp;end={{ report.last }}">
+        <span class="bar-name">{{ row.name }}</span><span class="bar-amount">{{ row.amount|pesos }}</span>
+        <span class="bar-track"><span class="bar-fill" style="width: {{ (row.amount / top * 100)|round(2) if row.amount > 0 else 0 }}%"></span></span>
+        <span class="bar-versus">{{ versus(row.amount, row.before, report.before_label) }}</span>
+      </a>
+      {% if row.children %}
+      <ul class="bar-children">{% for child in row.children if child.amount %}
+        <li>{% if child.id != row.id %}<a href="/entries?category={{ child.id }}&amp;start={{ report.first }}&amp;end={{ report.last }}">{{ child.name }}</a>{% else %}<span>{{ child.name }}</span>{% endif %}<span class="bar-amount">{{ child.amount|pesos }}</span></li>
+      {% endfor %}</ul>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="empty">None this month.</p>{% endif %}
+</section>
+{% endmacro %}
+
+{% block content %}
+<div class="heading">
+  <div><h1>{{ name }}</h1><p class="heading-note"><a href="/year/{{ report.first.year }}">All of {{ report.first.year }}</a></p></div>
+  {{ ui.stepper("/month/%s" % before.strftime("%Y-%m"), "The month before", "/month/%s" % after.strftime("%Y-%m") if after else "", "The month after") }}
+</div>
+{% if waiting %}<a class="marker" href="/waiting"><strong>{{ waiting }} waiting to be checked.</strong> <span>Not counted here yet. Check now</span></a>{% endif %}
+
+<dl class="ledger footing footing-month">
+  {% set b = report.before %}{% set t = report.totals %}
+  <div><dt>Money in <span class="row-note">{{ versus(t.money_in, b.money_in, report.before_label) }}</span></dt><dd class="ink-in">{{ t.money_in|pesos }}</dd></div>
+  <div><dt>Money out <span class="row-note">{{ versus(t.money_out, b.money_out, report.before_label) }}</span></dt><dd class="ink-out">{{ (-t.money_out)|pesos }}</dd></div>
+  <div class="footing-total"><dt>Left</dt><dd>{{ t.left|pesos }}</dd></div>
+</dl>
+
+{% if not chart.empty %}
+<section aria-labelledby="days-title">
+  <h2 id="days-title">Day by day</h2>
+  <p class="legend"><span class="key key-in">Money in</span><span class="key key-out">Money out</span></p>
+  <div class="chart" data-chart>
+    <div class="chart-lines" aria-hidden="true">
+      {% for tick in chart.lines %}<span class="chart-line{% if tick.at == chart.zero %} chart-zero{% endif %}" style="top: {{ tick.at|round(3) }}%"><span>{{ tick.label }}</span></span>{% endfor %}
+    </div>
+    <ol class="chart-days">
+      {% for bar in chart.bars %}
+      <li>
+        {% if bar.day <= today() %}
+        <a class="chart-day" href="/day/{{ bar.day }}" data-day="{{ bar.day|short_day }}" data-in="{{ bar.money_in|pesos }}" data-out="{{ bar.money_out|pesos }}" aria-label="{{ bar.day|short_day }}: in {{ bar.money_in|pesos }}, out {{ bar.money_out|pesos }}">
+          {% if bar.up %}<span class="chart-bar chart-in" style="bottom: {{ (100 - chart.zero)|round(3) }}%; height: {{ bar.up|round(3) }}%"></span>{% endif %}
+          {% if bar.down %}<span class="chart-bar chart-out" style="top: {{ chart.zero|round(3) }}%; height: {{ bar.down|round(3) }}%"></span>{% endif %}
+        </a>
+        {% endif %}
+        {% if bar.day.day == 1 or bar.day.day % 5 == 0 %}<span class="chart-label" aria-hidden="true">{{ bar.day.day }}</span>{% endif %}
+      </li>
+      {% endfor %}
+    </ol>
+    <div class="chart-tip" data-tip hidden></div>
+  </div>
+  <details class="fold"><summary>Show the days as a list</summary>
+    <table class="ledger items days-table">
+      <thead><tr><th scope="col">Day</th><th scope="col" class="num">In</th><th scope="col" class="num">Out</th><th scope="col" class="num">Left</th></tr></thead>
+      <tbody>{% for row in report.days if row.entries %}<tr><td><a href="/day/{{ row.day }}">{{ row.day|short_day }}</a></td><td class="num">{{ row.money_in|pesos }}</td><td class="num">{{ row.money_out|pesos }}</td><td class="num">{{ row.left|pesos }}</td></tr>{% endfor %}</tbody>
+    </table>
+  </details>
+</section>
+{% endif %}
+
+{% if report.empty_days or report.drawer %}
+<section class="look">
+  <h2>Worth a look</h2>
+  {% if report.empty_days %}
+  <p>{{ report.empty_days|length }} {{ "day has" if report.empty_days|length == 1 else "days have" }} nothing recorded:
+    {% for day in report.empty_days %}<a href="/day/{{ day }}">{{ day.strftime("%b") }} {{ day.day }}</a>{% if not loop.last %}, {% endif %}{% endfor %}.</p>
+  {% endif %}
+  {% if report.drawer %}
+  <p>The cash drawer did not match on {{ report.drawer|length }} {{ "day" if report.drawer|length == 1 else "days" }}:
+    {% for day, gap in report.drawer %}<a href="/day/{{ day }}#drawer">{{ day.strftime("%b") }} {{ day.day }}</a> {{ (gap|abs)|pesos }} {{ "short" if gap < 0 else "too much" }}{% if not loop.last %}, {% endif %}{% endfor %}.</p>
+  {% endif %}
+</section>
+{% endif %}
+
+<div class="two">
+{{ breakdown("Where it went", report.money_out, "out") }}
+{{ breakdown("Where it came from", report.money_in, "in") }}
+</div>
+<p><a class="button" href="/month/{{ report.first.strftime('%Y-%m') }}/export.csv">Download for Excel</a></p>
+{% endblock %}

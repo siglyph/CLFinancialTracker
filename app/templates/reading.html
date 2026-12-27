@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% set busy = entry.scan_state == "reading" %}
+{% block title %}{{ "Reading" if busy else "Not read" }} · Chateau Leonor{% endblock %}
+{% block page_class %}page-narrow{% endblock %}
+{% block scripts %}{% if busy %}<script type="module" src="{{ static('js/reading.js') }}"></script>{% endif %}{% endblock %}
+{% block content %}
+{% if busy %}
+<div data-reading="/entries/{{ entry.id }}/scan-state">
+  <h1>Reading the receipt</h1>
+  <p role="status">This usually takes less than half a minute. The photo is saved, so you can leave this page and come back.</p>
+  <div class="reading-photo"><img src="/files/{{ entry.attachments[0].id }}" alt="Your receipt"></div>
+  <noscript><p><a class="button" href="/entries/{{ entry.id }}/check">Check if it is ready</a></p></noscript>
+</div>
+{% else %}
+<h1>The receipt was not read</h1>
+<p class="notice notice-bad">{{ entry.scan_message }}</p>
+<div class="reading-photo reading-photo-still"><img src="/files/{{ entry.attachments[0].id }}" alt="Your receipt"></div>
+{% endif %}
+<div class="actions">
+  {% if not busy and can_read %}
+  <form method="post" action="/entries/{{ entry.id }}/read"><button class="button button-main">Try again</button></form>
+  {% endif %}
+  <form method="post" action="/entries/{{ entry.id }}/type-instead"><button class="button">Type it in myself</button></form>
+  <a class="button" href="/scan">Scan another</a>
+</div>
+{% endblock %}

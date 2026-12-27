@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Add · Chateau Leonor{% endblock %}
+{% block page_class %}page-narrow{% endblock %}
+{% block content %}
+<h1>Add to the books</h1>
+<ul class="choices">
+  <li><a class="choice choice-main" href="/scan">{{ ui.icon("camera") }}<span><strong>Scan a receipt</strong>
+    {{ "Take a photo. The items and prices are filled in for you to check." if can_read else "Take a photo to keep with the expense." }}</span></a></li>
+  <li><a class="choice" href="/import">{{ ui.icon("report") }}<span><strong>Add a sales report</strong> The daily report file from the till.</span></a></li>
+  <li><a class="choice" href="/entries/new?kind=out">{{ ui.icon("pen") }}<span><strong>Type money out</strong> An expense without a receipt.</span></a></li>
+  <li><a class="choice" href="/entries/new?kind=in">{{ ui.icon("pen") }}<span><strong>Type money in</strong> Income that is not on the till's report.</span></a></li>
+</ul>
+{% if waiting %}<a class="marker" href="/waiting"><strong>{{ waiting }} waiting to be checked.</strong> <span>Check now</span></a>{% endif %}
+{% endblock %}

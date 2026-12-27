@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Sign in · Chateau Leonor{% endblock %}
+{% block body_class %}door{% endblock %}
+{% block content %}
+<form class="sheet door-sheet" method="post" action="/login">
+  <h1>Chateau Leonor</h1>
+  {{ ui.problems([problem] if problem else []) }}
+  <input type="hidden" name="next" value="{{ next }}">
+  <label class="field">Username
+    <input name="username" value="{{ username }}" autocomplete="username" autocapitalize="none" spellcheck="false" required {% if not username %}autofocus{% endif %}>
+  </label>
+  <label class="field">Password
+    <input name="password" type="password" autocomplete="current-password" required {% if username %}autofocus{% endif %}>
+  </label>
+  <button class="button button-main button-wide">Sign in</button>
+</form>
+{% endblock %}

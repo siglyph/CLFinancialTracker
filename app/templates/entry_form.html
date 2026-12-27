@@ -1,0 +1,143 @@
+{% extends "base.html" %}
+{% set word = "Money in" if kind == "in" else "Money out" %}
+{% set from_till = entry is not none and entry.source == "sales_report" %}
+{% set photos = entry.attachments|selectattr("kind", "equalto", "photo")|list if entry else [] %}
+{% set heading = {"new": word, "check": "Check the sales report" if from_till else "Check the receipt", "edit": "Change entry No. %s" % entry.id if entry else ""}[mode] %}
+{% block title %}{{ heading }} · Chateau Leonor{% endblock %}
+{% block scripts %}<script type="module" src="{{ static('js/entry-form.js') }}"></script>{% endblock %}
+{% block body_class %}focused{% endblock %}
+{% block page_class %}{{ "page-photo" if photos else "page-form" }}{% endblock %}
+
+{% macro line(row, index) %}
+<li class="line{% if row.uncertain or (mode == 'check' and not row.category_id and not row.blank) %} line-marked{% endif %}" data-line>
+  {% if from_till %}
+  <div class="line-till"><span>{{ row.item }}{% if row.quantity %} <span class="line-count">× {{ row.quantity }}</span>{% endif %}</span><span class="amount">{{ row.amount }}</span></div>
+  <input type="hidden" name="item" value="{{ row.item }}"><input type="hidden" name="quantity" value="{{ row.quantity }}">
+  <input type="hidden" name="amount" value="{{ row.amount }}" data-amount>
+  {% else %}
+  <label class="line-item"><span class="line-label">{{ "What was it?" if mode == "new" else "Item" }}</span>
+    <input name="item" value="{{ row.item }}" maxlength="200" autocomplete="off" placeholder="{{ ('Rice, ice, gasoline' if kind == 'out' else 'Room, event, tip') if mode == 'new' else '' }}"></label>
+  <label class="line-quantity"><span class="line-label">Quantity</span>
+    <input name="quantity" value="{{ row.quantity }}" maxlength="20" autocomplete="off"></label>
+  <label class="line-amount"><span class="line-label">Amount</span>
+    <span class="money"><input name="amount" value="{{ row.amount }}" inputmode="{{ 'decimal' if mode == 'new' else 'text' }}" autocomplete="off" placeholder="0.00" data-amount{% if row.error %} aria-invalid="true" aria-describedby="line-error-{{ index }}"{% endif %}></span></label>
+  {% endif %}
+  <label class="line-category"><span class="line-label{% if from_till %} visually-hidden{% endif %}">Category{% if from_till %} for {{ row.item }}{% endif %}</span>
+    <select name="category" data-category>{{ ui.options(choices, row.category_id, "Choose…") }}</select></label>
+  <input type="hidden" name="uncertain" value="{{ '1' if row.uncertain else '0' }}">
+  {% if not from_till %}<button type="button" class="line-remove" data-remove aria-label="Remove this item">{{ ui.icon("close") }}</button>{% endif %}
+  {% if row.uncertain %}<p class="line-help">Hard to read. Compare it with the photo.</p>{% endif %}
+  {% if row.error %}<p class="error" id="line-error-{{ index }}">{{ row.error }}</p>{% endif %}
+</li>
+{% endmacro %}
+
+{% block content %}
+<div class="form-grid">
+{% if photos %}
+<div class="photos">
+  {% for photo in photos %}
+  <a class="photo" href="/files/{{ photo.id }}" target="_blank" rel="noopener" data-zoom><img src="/files/{{ photo.id }}" alt="Receipt photo {{ loop.index }} of {{ photos|length }}"></a>
+  {% endfor %}
+  <p class="hint">Tap the photo to make it bigger.</p>
+</div>
+{% endif %}
+
+<form class="entry-form" method="post" action="{{ {'new': '/entries/new', 'check': '/entries/%s/check' % entry.id if entry else '', 'edit': '/entries/%s/edit' % entry.id if entry else ''}[mode] }}" data-entry-form novalidate>
+  <h1>{{ heading }}</h1>
+  {{ ui.problems(form.problems) }}
+  <input type="hidden" name="kind" value="{{ kind }}">
+  {% if form.version is not none %}<input type="hidden" name="version" value="{{ form.version }}">{% endif %}
+  {% if form.token %}<input type="hidden" name="token" value="{{ form.token }}">{% endif %}
+
+  {% if mode == "check" %}
+    {% for text in entry.warnings %}<p class="notice notice-check">{{ text }}</p>{% endfor %}
+    {% for other in duplicates %}
+    <p class="notice notice-check">This looks like <a href="/entries/{{ other.id }}" target="_blank" rel="noopener">No. {{ other.id }}, {{ other|title_of }}, {{ other.total|pesos }}</a>{{ ", which is already in the books" if other.status == "confirmed" else ", which is also waiting" }}. If it is the same paper, discard this one.</p>
+    {% endfor %}
+    {% if same_day_reports %}
+    <fieldset class="notice notice-check">
+      <legend>There is already a sales report for {{ same_day_reports[0].business_date|long_day }}, {{ same_day_reports[0].total|pesos }}</legend>
+      <label class="tick"><input type="radio" name="same_day" value="replace" checked> Use this one instead. It is a newer copy of the same day.</label>
+      <label class="tick"><input type="radio" name="same_day" value="keep"> Keep both. They are different sales.</label>
+    </fieldset>
+    {% endif %}
+  {% endif %}
+
+  <div class="pair">
+    <label class="field">Date
+      <input type="date" name="date" value="{{ form.date }}" max="{{ today() }}" required{% if form.errors.date %} aria-invalid="true"{% endif %}>
+      {% if form.errors.date %}<span class="error">{{ form.errors.date }}</span>{% endif %}
+    </label>
+    {% if mode != "new" %}
+    <label class="field">{{ "Till" if from_till else ("Shop" if kind == "out" else "From") }}
+      <input name="party" value="{{ form.party }}" maxlength="120" autocomplete="off"></label>
+    {% endif %}
+  </div>
+
+  {% if from_till %}
+  <p class="hint">Amounts come from the till and already include discounts. Check that each item is in the right category{% if entry.raw and entry.raw.discount %}. Discounts given: {{ entry.raw.discount|pesos }}{% endif %}.</p>
+  {% endif %}
+  <ul class="lines ledger{% if from_till %} lines-till{% endif %}" data-lines>
+    {% for row in form.rows %}{{ line(row, loop.index) }}{% endfor %}
+  </ul>
+  {% if not from_till %}
+  <template data-line-template>{{ line({"item": "", "quantity": "", "amount": "", "category_id": none, "uncertain": false, "error": "", "blank": true}, 0) }}</template>
+  <button type="button" class="button button-small" data-add-line>{{ ui.icon("add") }}Add another item</button>
+  {% endif %}
+
+  {% if paper %}
+  <div class="paper" data-paper>
+    <label class="field">{{ "Net sales on the report" if from_till else "Total on the paper" }}
+      <span class="money"><input name="printed_total" value="{{ form.printed_total }}" inputmode="decimal" autocomplete="off" placeholder="0.00" data-printed></span>
+      {% if form.errors.printed_total %}<span class="error">{{ form.errors.printed_total }}</span>{% endif %}
+    </label>
+    <p class="paper-result" data-paper-result role="status"></p>
+    <label class="tick" data-accept {% if not form.accept_mismatch %}hidden{% endif %}><input type="checkbox" name="accept_mismatch" value="1"{% if form.accept_mismatch %} checked{% endif %}> Save it anyway. The items are right.</label>
+  </div>
+  {% endif %}
+
+  <fieldset class="field method" data-method>
+    <legend>{{ "Paid with" if kind == "out" else "Received as" }}</legend>
+    <div class="segments">
+      {% for value, label in methods.items() %}
+      <label><input type="radio" name="method" value="{{ value }}"{% if form.method == value %} checked{% endif %}><span>{{ label }}</span></label>
+      {% endfor %}
+    </div>
+    <div class="split" data-split>
+      {% for name, label in [("paid_cash", "Cash"), ("paid_gcash", "GCash"), ("paid_other", "Bank or card")] %}
+      <label class="field">{{ label }}
+        <span class="money"><input name="{{ name }}" value="{{ form[name] }}" inputmode="decimal" autocomplete="off" placeholder="0.00"></span>
+        {% if form.errors[name] %}<span class="error">{{ form.errors[name] }}</span>{% endif %}
+      </label>
+      {% endfor %}
+    </div>
+  </fieldset>
+
+  {% if mode == "new" %}
+  <label class="field">{{ "Shop or person" if kind == "out" else "From" }} <span class="optional">optional</span>
+    <input name="party" value="{{ form.party }}" maxlength="120" autocomplete="off"></label>
+  {% endif %}
+  <label class="field">Note <span class="optional">optional</span>
+    <textarea name="note" rows="2" maxlength="2000">{{ form.note }}</textarea></label>
+
+  <div class="actions">
+    {% if mode == "check" %}<button class="button" name="then" value="later">Keep for later</button>
+    {% elif mode == "edit" %}<a class="button" href="/entries/{{ entry.id }}">Cancel</a>
+    {% else %}<button class="button" name="then" value="another">Save and add another</button>{% endif %}
+  </div>
+  <div class="save-bar">
+    <p class="save-total">Total <strong class="{{ 'ink-in' if kind == 'in' else 'ink-out' }}" data-total></strong></p>
+    <button class="button button-main" name="then" value="save">{{ {"check": "Save in the books", "edit": "Save changes", "new": "Save"}[mode] }}</button>
+  </div>
+</form>
+</div>
+
+{% if mode == "check" %}
+<div class="after-form">
+  {% if from_till %}<a class="button button-small" href="/files/{{ entry.attachments[0].id }}">Download the original file</a>{% endif %}
+  <form method="post" action="/entries/{{ entry.id }}/remove" data-confirm="Discard this {{ 'report' if from_till else 'receipt' }}? It will not be added to the books.">
+    <button class="button button-small button-danger">Discard</button>
+  </form>
+</div>
+{% endif %}
+{% endblock %}

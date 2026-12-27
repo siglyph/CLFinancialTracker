@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Waiting to be checked · Chateau Leonor{% endblock %}
+{% block page_class %}page-narrow{% endblock %}
+{% block content %}
+<h1>Waiting to be checked</h1>
+{% if drafts %}
+<p>These are not in the books until someone checks them.</p>
+<ul class="ledger rows rows-waiting">
+  {% for entry in drafts %}
+  <li class="row"><a class="row-link" href="/entries/{{ entry.id }}/check">
+    <span class="row-main"><span class="row-title">{{ entry|title_of }}</span>
+      <span class="row-note">{{ entry.business_date|short_day }}
+        {%- if entry.scan_state == "reading" %} · Being read{% elif entry.scan_state == "failed" %} · Could not be read{% endif %}</span></span>
+    {% if entry.total %}{{ ui.ink(entry.kind, entry.total) }}{% endif %}
+  </a></li>
+  {% endfor %}
+</ul>
+{% else %}
+<p class="empty">Nothing is waiting. Everything is in the books.</p>
+<p><a class="button" href="/">Go to today</a></p>
+{% endif %}
+{% endblock %}

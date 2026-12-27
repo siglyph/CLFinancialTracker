@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Add a sales report · Chateau Leonor{% endblock %}
+{% block page_class %}page-narrow{% endblock %}
+{% block content %}
+<h1>Add a sales report</h1>
+{{ ui.problems(problems) }}
+<p>Choose the <strong>Company Report</strong> file exported from the till, ending in .csv. You can choose several days at once.</p>
+<form method="post" action="/import" enctype="multipart/form-data" data-files>
+  <label class="field">Report files
+    <input type="file" name="reports" accept=".csv,text/csv" multiple required>
+  </label>
+  <button class="button button-main button-wide">Read the report</button>
+</form>
+{% endblock %}

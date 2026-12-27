@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Scan a receipt · Chateau Leonor{% endblock %}
+{% block page_class %}page-narrow{% endblock %}
+{% block scripts %}<script type="module" src="{{ static('js/scan.js') }}"></script>{% endblock %}
+{% block content %}
+<h1>Scan a receipt</h1>
+{{ ui.problems([problem] if problem else []) }}
+<form method="post" action="/scan" enctype="multipart/form-data" data-scan>
+  <div class="notice notice-bad" role="alert" data-scan-problem hidden></div>
+  <ul class="shots" data-shots hidden></ul>
+  <div class="actions actions-stack">
+    <label class="button button-main button-wide file-button">{{ ui.icon("camera") }}<span data-camera-label>Take a photo</span>
+      <input class="visually-hidden" type="file" name="photos" accept="image/*" capture="environment" data-camera></label>
+    <label class="button button-wide file-button">Choose from the gallery
+      <input class="visually-hidden" type="file" name="photos" accept="image/*" multiple data-gallery></label>
+  </div>
+  <button class="button button-main button-wide" data-send>{{ "Read this receipt" if can_read else "Continue" }}</button>
+</form>
+<ul class="tips">
+  <li>Lay it flat, in good light, with the whole receipt in the picture.</li>
+  <li>For a long receipt, take two or more photos from top to bottom.</li>
+  <li>One receipt at a time.</li>
+</ul>
+{% if not can_read %}
+<p class="notice">Reading receipts automatically is not switched on, so you will type the amounts next to the photo. To switch it on, add an Anthropic API key on the server (see the README).</p>
+{% endif %}
+{% endblock %}

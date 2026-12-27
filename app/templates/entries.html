@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Entries · Chateau Leonor{% endblock %}
+{% block page_class %}page-form{% endblock %}
+{% block content %}
+<h1>{{ "Removed entries" if filters.status == "void" else "Entries" }}</h1>
+{% if waiting %}<a class="marker" href="/waiting"><strong>{{ waiting }} waiting to be checked.</strong> <span>Not in the books yet. Check now</span></a>{% endif %}
+<form class="filters" method="get" action="/entries">
+  <label class="field filters-search">Search
+    <input type="search" name="q" value="{{ filters.text }}" placeholder="Shop, item or note" autocomplete="off"></label>
+  <details class="fold filters-more"{% if filtered and (filters.kind or filters.category_id or filters.start or filters.end or filters.status == "void") %} open{% endif %}>
+    <summary>Filter</summary>
+    <div class="filters-grid">
+      <label class="field">Show
+        <select name="kind"><option value="">Money in and out</option><option value="in"{% if filters.kind == "in" %} selected{% endif %}>Money in</option><option value="out"{% if filters.kind == "out" %} selected{% endif %}>Money out</option></select></label>
+      <label class="field">Category
+        <select name="category"><option value="">Every category</option>
+          {% for word, choices in category_menus.items() %}<optgroup label="{{ word }}">
+            {% for choice in choices %}<option value="{{ choice.id }}"{% if choice.id == filters.category_id %} selected{% endif %}>{{ choice.full_name }}</option>{% endfor %}
+          </optgroup>{% endfor %}</select></label>
+      <label class="field">From <input type="date" name="start" value="{{ filters.start or '' }}"></label>
+      <label class="field">To <input type="date" name="end" value="{{ filters.end or '' }}"></label>
+      <label class="tick"><input type="checkbox" name="status" value="void"{% if filters.status == "void" %} checked{% endif %}> Show removed entries</label>
+    </div>
+  </details>
+  <div class="actions">
+    <button class="button button-main">Show</button>
+    {% if filtered %}<a class="button" href="/entries">Clear</a>{% endif %}
+  </div>
+</form>
+
+{% if rows %}
+<p class="count">{{ count }} {{ "entry" if count == 1 else "entries" }}
+  {%- if filters.status != "void" and filtered %}:
+  {% if money_in %}<strong class="ink-in">{{ money_in|signed }}</strong>{% endif %}
+  {% if money_out %}<strong class="ink-out">{{ (-money_out)|signed }}</strong>{% endif %}
+  {%- if filters.category_id %} in this category{% endif %}{% endif %}</p>
+{% for day, group in rows|groupby("business_date")|sort(reverse=True, attribute="0") %}
+<h2 class="day-label"><a href="/day/{{ day }}">{{ day|long_day }}</a></h2>
+<ul class="ledger rows">{% for entry in group %}{{ ui.entry_row(entry) }}{% endfor %}</ul>
+{% endfor %}
+{% if pages > 1 %}
+<nav class="pager" aria-label="Pages">
+  {% if filters.page > 1 %}<a class="button" href="/entries?{{ base_query }}&amp;page={{ filters.page - 1 }}">Newer</a>{% endif %}
+  <span>Page {{ filters.page }} of {{ pages }}</span>
+  {% if filters.page < pages %}<a class="button" href="/entries?{{ base_query }}&amp;page={{ filters.page + 1 }}">Older</a>{% endif %}
+</nav>
+{% endif %}
+{% elif filtered %}
+<p class="empty">Nothing matches. Try fewer filters.</p>
+{% else %}
+<p class="empty">The books are empty. <a href="/add">Add the first entry</a>.</p>
+{% endif %}
+{% endblock %}

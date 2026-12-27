@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Set up · Chateau Leonor{% endblock %}
+{% block body_class %}door{% endblock %}
+{% block content %}
+<form class="sheet door-sheet" method="post" action="/setup">
+  <h1>Chateau Leonor</h1>
+  <p>Make the first account. You can add the rest of the family afterwards.</p>
+  {{ ui.problems([problem] if problem else []) }}
+  {% if settings.production %}
+  <label class="field">Setup code
+    <input name="code" autocomplete="off" autocapitalize="none" spellcheck="false" required>
+    <small>The SETUP_CODE chosen on the server.</small>
+  </label>
+  {% endif %}
+  <label class="field">Your name
+    <input name="display_name" value="{{ display_name }}" autocomplete="name" maxlength="60" required>
+  </label>
+  <label class="field">Username
+    <input name="username" value="{{ username }}" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="40" required>
+    <small>Short and easy to type, such as “jude”.</small>
+  </label>
+  <label class="field">Password
+    <input name="password" type="password" autocomplete="new-password" minlength="8" required>
+    <small>At least 8 characters.</small>
+  </label>
+  <button class="button button-main button-wide">Create account</button>
+</form>
+{% endblock %}
