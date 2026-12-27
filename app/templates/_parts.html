@@ -1,0 +1,62 @@
+{% macro icon(name) -%}
+<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+{%- if name == "day" %}<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>
+{%- elif name == "list" %}<path d="M5 6h14M5 12h14M5 18h9"/>
+{%- elif name == "add" %}<path d="M12 5v14M5 12h14"/>
+{%- elif name == "month" %}<path d="M5 20V11M12 20V4M19 20v-6"/>
+{%- elif name == "more" %}<circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.8 3.6-5.5 7-5.5s6.200 1.700 7 5.500"/>
+{%- elif name == "camera" %}<path d="M4 8.500A1.500 1.500 0 0 1 5.500 7H8l1.500-2.500h5L16 7h2.500A1.500 1.500 0 0 1 20 8.500v9a1.500 1.500 0 0 1-1.500 1.500h-13A1.500 1.500 0 0 1 4 17.500z"/><circle cx="12" cy="13" r="3.500"/>
+{%- elif name == "report" %}<path d="M6 3h9l4 4v14H6zM14.500 3v4.500H19M9 12h7M9 16h7"/>
+{%- elif name == "pen" %}<path d="M4 20l1-4L16.500 4.500a1.800 1.800 0 0 1 2.600 0l.4.400a1.800 1.800 0 0 1 0 2.600L8 19z"/>
+{%- elif name == "left" %}<path d="M14.500 5.500 8 12l6.500 6.500"/>
+{%- elif name == "right" %}<path d="M9.500 5.500 16 12l-6.500 6.500"/>
+{%- elif name == "close" %}<path d="M6 6l12 12M18 6 6 18"/>
+{%- endif %}</svg>
+{%- endmacro %}
+
+{# An amount in the ink of its direction, always with its sign. #}
+{% macro ink(kind, amount) -%}
+<span class="amount {{ 'ink-in' if kind == 'in' else 'ink-out' }}">{{ (amount if kind == 'in' else -amount)|signed }}</span>
+{%- endmacro %}
+
+{% macro entry_row(entry, show_day=False) %}
+<li class="row">
+  <a class="row-link" href="/entries/{{ entry.id }}">
+    <span class="row-main">
+      <span class="row-title">{{ entry|title_of }}</span>
+      <span class="row-note">
+        {%- if show_day %}{{ entry.business_date|short_day }} · {% endif -%}
+        {{ entry|category_summary }}
+        {%- if entry|paid_with %} · {{ entry|paid_with }}{% endif -%}
+      </span>
+    </span>
+    {{ ink(entry.kind, entry.total) }}
+  </a>
+</li>
+{% endmacro %}
+
+{% macro options(choices, selected, blank) %}
+<option value="">{{ blank }}</option>
+{% for label, items in menu(choices) %}
+  {% if label %}<optgroup label="{{ label }}">{% endif %}
+  {% for id, name in items %}<option value="{{ id }}"{% if id == selected %} selected{% endif %}>{{ name }}</option>{% endfor %}
+  {% if label %}</optgroup>{% endif %}
+{% endfor %}
+{% endmacro %}
+
+{% macro stepper(before_url, before_name, after_url, after_name) %}
+<nav class="stepper" aria-label="Move between dates">
+  <a class="step" href="{{ before_url }}" aria-label="{{ before_name }}">{{ icon("left") }}</a>
+  {% if after_url %}<a class="step" href="{{ after_url }}" aria-label="{{ after_name }}">{{ icon("right") }}</a>
+  {% else %}<span class="step" aria-hidden="true">{{ icon("right") }}</span>{% endif %}
+</nav>
+{% endmacro %}
+
+{% macro problems(messages) %}
+{% if messages %}
+<div class="notice notice-bad" role="alert" tabindex="-1" data-focus>
+  {% if messages|length == 1 %}<p>{{ messages[0] }}</p>
+  {% else %}<ul>{% for message in messages %}<li>{{ message }}</li>{% endfor %}</ul>{% endif %}
+</div>
+{% endif %}
+{% endmacro %}

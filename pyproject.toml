@@ -23,7 +23,12 @@ dependencies = [
 cl-books = "app.main:run"
 
 [dependency-groups]
-dev = ["httpx>=0.28", "pytest>=9.0", "ruff>=0.14"]
+dev = [
+    "httpx>=0.28",
+    "pytest>=9.0",
+    "pytest-xdist>=3.9.0",
+    "ruff>=0.14",
+]
 
 [build-system]
 requires = ["hatchling"]
@@ -34,6 +39,7 @@ packages = ["app"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+addopts = "-n auto"
 filterwarnings = ["error::sqlalchemy.exc.SAWarning"]
 
 [tool.ruff]

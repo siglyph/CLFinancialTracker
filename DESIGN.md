@@ -37,7 +37,7 @@ one resort, or staff accounts with fewer permissions.
 | Backend | Python 3.12+, FastAPI, SQLAlchemy | Requested |
 | Frontend | Server-rendered HTML (Jinja), one stylesheet, small plain JavaScript files | No Node, no build step, one process. Small pages for slow mobile data |
 | Database | SQLite, one file | Three users and one server. A backup is a file copy |
-| Receipt reading | Claude (`claude-opus-5-6`, configurable) with structured output | One call returns items and categories. Works on crumpled and handwritten receipts |
+| Receipt reading | Claude (`claude-opus-5-6`, configurable) with structured output | One call returns items and categories, and it copes with creased or handwritten receipts. If a safety check wrongly declines a photo, another Claude model reads it in the same call |
 | Sign-in | One account per person, all with the same powers | Family only, but every change is signed |
 | Hosting | Any machine that runs a container and keeps a folder | See `docs/DEPLOY.md` |
 
@@ -79,8 +79,11 @@ users
    so `count × price` is never recalculated.
 7. **Claude copies amounts as printed text;** the app converts them. Every
    category it returns is checked against the real list.
-8. **A second report for the same day replaces the first** unless the user says
-   to keep both. The till can export at 8 pm and again at midnight.
+8. **A second report for the same day never doubles the sales by accident.** The
+   app asks whether to use the new one instead (already picked) or keep both. The
+   till can export at 8 pm and again at midnight.
+9. **Two people cannot overwrite each other.** Every change raises
+   `entries.version`; saving over a newer version is refused and shows it.
 
 ## Sales report format
 
@@ -99,6 +102,7 @@ Learned from the real sample:
 app/
   main.py          builds the app; starts migrations and backups
   config.py        settings from environment variables
+  web.py forms.py  sign-in, safety checks, templates; reading the entry form
   models.py        tables
   money.py dates.py
   services/        all the rules; no web code

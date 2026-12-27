@@ -10,6 +10,7 @@ import anthropic
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import update
 from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.orm.exc import StaleDataError
 
 from app import dates
 from app.models import (
@@ -268,7 +269,10 @@ def read_into_draft(
             fill_in(entry, reading, suggester)
             entry.scan_state = SCAN_DONE
         entry.version += 1
-        session.commit()
+        try:
+            session.commit()
+        except StaleDataError:
+            session.rollback()  # the user chose to type it in at this very moment
 
 
 def fill_in(entry: Entry, reading: ReadReceipt, suggester: Suggester) -> None:

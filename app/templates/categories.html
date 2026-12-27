@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}Categories · Chateau Leonor{% endblock %}
+{% block page_class %}page-form{% endblock %}
+{% macro edit(category, kind) %}
+<details class="fold category{% if category.archived %} category-hidden{% endif %}" id="c{{ category.id }}">
+  <summary>{{ category.name }}{% if category.archived %} <span class="row-note">hidden</span>{% endif %}</summary>
+  <form method="post" action="/settings/categories/{{ category.id }}">
+    <label class="field">Name <input name="name" value="{{ category.name }}" maxlength="60" required autocomplete="off"></label>
+    {% if kind == "in" %}
+    <label class="field">Words on the till's report that belong here
+      <input name="keywords" value="{{ category.keywords }}" maxlength="300" autocomplete="off">
+      <small>Separate them with commas.</small></label>
+    {% endif %}
+    <button class="button button-small">Save</button>
+  </form>
+  <form method="post" action="/settings/categories/{{ category.id }}/{{ 'show' if category.archived else 'hide' }}">
+    <button class="button button-small">{{ "Bring back" if category.archived else "Hide" }}</button></form>
+</details>
+{% endmacro %}
+{% block content %}
+<h1>Categories</h1>
+{{ ui.problems([problem] if problem else []) }}
+<p>Hiding a category removes it from the menus. Entries that already use it keep it.</p>
+<div class="two">
+{% for kind, title, tree in groups %}
+<section>
+  <h2>{{ title }}</h2>
+  <ul class="ledger tree">
+    {% for parent in tree %}
+    <li>{{ edit(parent, kind) }}
+      {% if parent.children %}<ul>{% for child in parent.children %}<li>{{ edit(child, kind) }}</li>{% endfor %}</ul>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  <form class="add-category" method="post" action="/settings/categories">
+    <input type="hidden" name="kind" value="{{ kind }}">
+    <label class="field">New category <input name="name" maxlength="60" required autocomplete="off"></label>
+    <label class="field">Inside
+      <select name="parent"><option value="">Nothing: a main category</option>
+        {% for parent in tree if not parent.archived %}<option value="{{ parent.id }}">{{ parent.name }}</option>{% endfor %}</select></label>
+    <button class="button">Add</button>
+  </form>
+</section>
+{% endfor %}
+</div>
+{% endblock %}

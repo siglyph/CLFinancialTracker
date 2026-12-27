@@ -63,7 +63,7 @@ class MonthReport:
     last: date
     totals: Totals
     before: Totals
-    before_label: str
+    before_label: str  # empty when there is nothing fair to compare with
     days: list[DayTotals]
     money_in: list[CategoryTotal]
     money_out: list[CategoryTotal]
@@ -160,6 +160,9 @@ def month_report(session: Session, first: date) -> MonthReport:
     label = f"{before_first:%B}"
     if in_progress:
         label = f"{before_first:%b} 1–{before_last.day}"
+    started = session.scalar(select(func.min(Entry.business_date)).where(Entry.status == CONFIRMED))
+    if started is None or started > before_first.replace(day=7):
+        label = ""  # the books began part-way through that month
 
     by_day = {day: DayTotals(day=day) for day in dates.days_between(first, last)}
     rows = session.execute(
@@ -175,7 +178,6 @@ def month_report(session: Session, first: date) -> MonthReport:
 
     # Days with nothing recorded, but only once the books have started, and not
     # today, which is not over yet.
-    started = session.scalar(select(func.min(Entry.business_date)).where(Entry.status == CONFIRMED))
     empty = [
         day
         for day, row in by_day.items()

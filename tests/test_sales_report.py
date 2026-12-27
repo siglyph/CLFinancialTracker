@@ -92,7 +92,10 @@ def test_second_report_for_the_day_replaces_the_first(session, files, user):
     entries.confirm(session, user, first, as_input(first), first.version)
     second = imported(session, files, user)
     assert entries.other_reports_for_day(session, second, second.business_date) == [first]
-    entries.confirm(session, user, second, as_input(second), second.version)
+    with pytest.raises(EntryError, match="Choose below"):
+        entries.confirm(session, user, second, as_input(second), second.version)
+    assert first.status == CONFIRMED
+    entries.confirm(session, user, second, as_input(second), second.version, same_day="replace")
     assert (first.status, second.status) == (VOID, CONFIRMED)
     assert entries.search(session, entries.Filters())[2] == 46_636_00
     with pytest.raises(EntryError, match="already a sales report"):
@@ -102,9 +105,7 @@ def test_second_report_for_the_day_replaces_the_first(session, files, user):
 def test_can_keep_both_reports(session, files, user):
     first, second = imported(session, files, user), imported(session, files, user)
     entries.confirm(session, user, first, as_input(first), first.version)
-    entries.confirm(
-        session, user, second, as_input(second), second.version, keep_other_reports=True
-    )
+    entries.confirm(session, user, second, as_input(second), second.version, same_day="keep")
     assert entries.search(session, entries.Filters())[2] == 2 * 46_636_00
 
 

@@ -1,0 +1,25 @@
+# The app plus Caddy, which gets and renews the HTTPS certificate by itself.
+# Settings come from a .env file next to this one; see docs/DEPLOY.md.
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    environment:
+      SETUP_CODE: ${SETUP_CODE:?Choose a SETUP_CODE in .env}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      CLAUDE_MODEL: ${CLAUDE_MODEL:-}
+      FORWARDED_ALLOW_IPS: "*" # only Caddy can reach this container
+    volumes:
+      - ./data:/data
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    command: caddy reverse-proxy --from ${DOMAIN:?Put your DOMAIN in .env} --to app:8000
+    ports: ["80:80", "443:443"]
+    volumes:
+      - caddy:/data
+    depends_on: [app]
+
+volumes:
+  caddy:

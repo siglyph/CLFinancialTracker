@@ -104,6 +104,30 @@ def test_two_people_editing_at_once(session, user, add):
         entries.edit(session, user, entry, data, 1)
 
 
+def test_saves_at_the_same_instant(factory, session, user, add):
+    entry = add()
+    line = entry.lines[0]
+    with factory() as other:
+        # Both people opened version 1 before either saved.
+        theirs = other.get(Entry, entry.id)
+        assert theirs.version == 1
+        mine = EntryInput(TODAY, [LineInput("Rice", 200, line.category_id)], paid_cash=200)
+        entries.edit(session, user, entry, mine, 1)
+        yours = EntryInput(TODAY, [LineInput("Rice", 300, line.category_id)], paid_cash=300)
+        with pytest.raises(EntryConflict):
+            entries.edit(other, user, theirs, yours, 1)
+    session.expire_all()
+    assert session.get(Entry, entry.id).total == 200
+
+
+def test_same_form_twice_at_the_same_instant(monkeypatch, session, add):
+    first = add(token="abc")
+    answers = iter([None, first])  # the second request looks before the first has saved
+    monkeypatch.setattr(entries, "_saved_with", lambda *_: next(answers))
+    assert add(token="abc").id == first.id
+    assert len(session.scalars(select(Entry)).all()) == 1
+
+
 def test_remove_and_bring_back(session, user, add):
     entry = add(pesos=100)
     entries.void(session, user, entry)
@@ -188,7 +212,8 @@ def test_month_report(session, add):
     add("in", pesos=1000, day=date(2026, 6, 2), where=("Entrance", "Evening"))
     add("in", pesos=500, day=date(2026, 6, 2), where=("Entrance",))
     add("out", pesos=300, day=date(2026, 6, 5))
-    add("out", pesos=70, day=date(2026, 5, 10))
+    add("out", pesos=50, day=date(2026, 5, 1))
+    add("out", pesos=20, day=date(2026, 5, 10))
     add("out", pesos=999, day=date(2026, 5, 25))  # after the 20th: not a fair comparison
     report = reports.month_report(session, date(2026, 6, 1))
     assert (report.totals.money_in, report.totals.money_out) == (150000, 30000)
@@ -209,9 +234,14 @@ def test_month_report(session, add):
 
 
 def test_finished_month_compares_with_the_whole_month_before(session, add):
-    add("out", pesos=70, day=date(2026, 4, 30))
+    add("out", pesos=70, day=date(2026, 4, 5))
     report = reports.month_report(session, date(2026, 5, 1))
     assert (report.before.money_out, report.before_label) == (7000, "April")
+
+
+def test_no_comparison_with_a_month_the_books_missed(session, add):
+    add("out", pesos=70, day=date(2026, 5, 28))
+    assert reports.month_report(session, date(2026, 6, 1)).before_label == ""
 
 
 def test_year_report(session, add):

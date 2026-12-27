@@ -38,10 +38,11 @@ def alembic_config(engine: Engine) -> Config:
     return config
 
 
-def needs_migration(engine: Engine) -> bool:
-    head = ScriptDirectory.from_config(alembic_config(engine)).get_current_head()
+def revisions(engine: Engine) -> tuple[str | None, str | None]:
+    """The version of the tables now (None for a new database) and the newest one."""
+    newest = ScriptDirectory.from_config(alembic_config(engine)).get_current_head()
     with engine.connect() as connection:
-        return MigrationContext.configure(connection).get_current_revision() != head
+        return MigrationContext.configure(connection).get_current_revision(), newest
 
 
 def migrate(engine: Engine) -> None:

@@ -1,0 +1,43 @@
+{% import "_parts.html" as ui %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>{% block title %}Chateau Leonor{% endblock %}</title>
+  <meta name="theme-color" content="#164a37">
+  <meta name="robots" content="noindex">
+  <link rel="manifest" href="{{ static('manifest.webmanifest') }}">
+  <link rel="icon" href="{{ static('icon.svg') }}" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="{{ static('icon-180.png') }}">
+  <link rel="preload" href="/static/fonts/commissioner-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="{{ static('style.css') }}">
+  <script type="module" src="{{ static('js/app.js') }}"></script>
+  {% block scripts %}{% endblock %}
+</head>
+<body class="{% block body_class %}{% endblock %}">
+{% if user %}
+<a class="skip" href="#main">Skip to the page</a>
+<header class="cover">
+  <a class="brand" href="/">Chateau Leonor</a>
+  <nav class="tabs" aria-label="Main">
+    {% for name, url, label, picture in [
+      ("today", "/", "Today", "day"),
+      ("entries", "/entries", "Entries", "list"),
+      ("add", "/add", "Add", "add"),
+      ("month", "/month", "Month", "month"),
+      ("settings", "/settings", "More", "more"),
+    ] %}
+    <a class="tab{% if name == 'add' %} tab-add{% endif %}" href="{{ url }}"{% if section == name %} aria-current="page"{% endif %}>
+      {{ ui.icon(picture) }}<span>{{ label }}</span>
+    </a>
+    {% endfor %}
+  </nav>
+</header>
+{% endif %}
+<main id="main" class="page {% block page_class %}{% endblock %}">
+  {% if flash %}<p class="flash" role="status">{{ flash }}</p>{% endif %}
+  {% block content %}{% endblock %}
+</main>
+</body>
+</html>

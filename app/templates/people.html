@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}People · Chateau Leonor{% endblock %}
+{% block page_class %}page-narrow{% endblock %}
+{% block content %}
+<h1>People and passwords</h1>
+<p>Everyone here can add, change and remove entries. Each change shows who made it.</p>
+<ul class="ledger people">
+  {% for person in people %}
+  <li>
+    <p><strong>{{ person.display_name }}</strong> <span class="row-note">{{ person.username }}{% if person.id == user.id %}, you{% endif %}</span></p>
+    {% if person.id == user.id %}
+    <details class="fold"{% if problem_at == "me" %} open{% endif %}><summary>Change my password</summary>
+      {{ ui.problems([problem] if problem_at == "me" else []) }}
+      <form method="post" action="/settings/people/me/password">
+        <input type="hidden" name="username" value="{{ user.username }}" autocomplete="username">
+        <label class="field">Current password <input name="current" type="password" autocomplete="current-password" required></label>
+        <label class="field">New password <input name="password" type="password" autocomplete="new-password" minlength="8" required><small>At least 8 characters.</small></label>
+        <button class="button">Change password</button>
+      </form></details>
+    {% else %}
+    <details class="fold"{% if problem_at == "p%d" % person.id %} open{% endif %}><summary>Forgot password, or leaving</summary>
+      {{ ui.problems([problem] if problem_at == "p%d" % person.id else []) }}
+      <form method="post" action="/settings/people/{{ person.id }}/password">
+        <label class="field">New password for {{ person.display_name }} <input name="password" type="password" autocomplete="new-password" minlength="8" required></label>
+        <button class="button">Set password</button>
+      </form>
+      <form method="post" action="/settings/people/{{ person.id }}/remove" data-confirm="Stop {{ person.display_name }} from signing in? Their entries stay.">
+        <button class="button button-danger">Remove {{ person.display_name }}</button></form>
+    </details>
+    {% endif %}
+  </li>
+  {% endfor %}
+</ul>
+<h2>Add a person</h2>
+{{ ui.problems([problem] if problem_at == "add" else []) }}
+<form method="post" action="/settings/people">
+  <label class="field">Name <input name="display_name" value="{{ display_name }}" maxlength="60" autocomplete="off" required></label>
+  <label class="field">Username <input name="username" value="{{ username }}" maxlength="40" autocomplete="off" autocapitalize="none" spellcheck="false" required></label>
+  <label class="field">Password <input name="password" type="password" autocomplete="new-password" minlength="8" required><small>At least 8 characters. Tell them in person.</small></label>
+  <button class="button button-main">Add</button>
+</form>
+{% endblock %}

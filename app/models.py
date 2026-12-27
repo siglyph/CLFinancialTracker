@@ -119,7 +119,9 @@ class Entry(Base):
 
     # Made when a form is shown, so a double tap cannot save the entry twice.
     client_token: Mapped[str | None] = mapped_column(String(40), unique=True)
+    # Every change raises this; saving over a newer version fails.
     version: Mapped[int] = mapped_column(default=1)
+    __mapper_args__ = {"version_id_col": version, "version_id_generator": False}
 
     created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = mapped_column(default=now_utc)

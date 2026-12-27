@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{% set day = report.day %}
+{% set is_today = day == today() %}
+{% block title %}{{ "Today" if is_today else day|short_day }} · Chateau Leonor{% endblock %}
+{% block scripts %}<script type="module" src="{{ static('js/drawer.js') }}"></script>{% endblock %}
+{% block page_class %}page-day{% endblock %}
+{% block content %}
+<div class="heading">
+  <div>
+    <h1>{{ "Today" if is_today else day.strftime("%A") }}</h1>
+    <p class="heading-note">{{ day|long_day if is_today else day|plain_day }}</p>
+  </div>
+  {{ ui.stepper("/day/%s" % before, "The day before", "/day/%s" % after if after else "", "The day after") }}
+</div>
+
+{% if waiting %}
+<a class="marker" href="/waiting"><strong>{{ waiting }} waiting to be checked.</strong> <span>Not in the books yet. Check now</span></a>
+{% endif %}
+
+<div class="day-grid">
+<section class="day-money" aria-label="Money for the day">
+  <dl class="ledger footing">
+    <div><dt>Money in</dt><dd class="ink-in">{{ report.totals.money_in|pesos }}</dd></div>
+    <div><dt>Money out</dt><dd class="ink-out">{{ (-report.totals.money_out)|pesos }}</dd></div>
+    <div class="footing-total"><dt>Left</dt><dd>{{ report.totals.left|pesos }}</dd></div>
+  </dl>
+
+  {% if report.entries %}
+  <h2>Entries</h2>
+  <ul class="ledger rows">{% for entry in report.entries %}{{ ui.entry_row(entry) }}{% endfor %}</ul>
+  {% else %}
+  <p class="empty">Nothing recorded {{ "yet today" if is_today else "for this day" }}.</p>
+  {% endif %}
+  <div class="actions">
+    {% if is_today %}
+    <a class="button button-main" href="/scan">{{ ui.icon("camera") }}Scan a receipt</a>
+    {% endif %}
+    <a class="button" href="/entries/new?kind=out&amp;date={{ day }}">Add money out</a>
+    <a class="button" href="/entries/new?kind=in&amp;date={{ day }}">Add money in</a>
+  </div>
+</section>
+
+<section id="drawer" class="drawer" aria-labelledby="drawer-title">
+  <h2 id="drawer-title">Cash drawer</h2>
+  {% set d = drawer %}
+  {% if d.count %}
+  <p class="verdict {{ 'verdict-good' if not d.difference else 'verdict-off' }}">
+    {% if not d.difference %}Right to the peso.
+    {% elif d.difference < 0 %}{{ (-d.difference)|pesos }} short.
+    {% else %}{{ d.difference|pesos }} too much.{% endif %}
+  </p>
+  <dl class="ledger sums">
+    <div><dt>Start of the day</dt><dd>{{ d.opening|pesos }}</dd></div>
+    <div><dt>Cash in</dt><dd>{{ d.cash_in|signed }}</dd></div>
+    <div><dt>Cash out</dt><dd>{{ (-d.cash_out)|signed }}</dd></div>
+    {% if d.taken_out %}<div><dt>Taken out of the drawer</dt><dd>{{ (-d.taken_out)|signed }}</dd></div>{% endif %}
+    <div class="sums-total"><dt>Should be there</dt><dd>{{ d.expected|pesos }}</dd></div>
+    <div><dt>Counted</dt><dd>{{ d.count.counted|pesos }}</dd></div>
+  </dl>
+  {% if d.difference %}
+  <p class="hint">Look for {{ "an expense nobody wrote down, or change given wrong" if d.difference < 0 else "a sale nobody wrote down, or an expense entered twice" }}. When you correct an entry, this updates by itself.</p>
+  {% endif %}
+  {% if d.count.note %}<p class="note">{{ d.count.note }}</p>{% endif %}
+  <p class="hint">Counted by {{ d.count.counted_by.display_name if d.count.counted_by else "someone" }}, {{ d.count.updated_at|moment }}.</p>
+  {% else %}
+  <p>{% if d.cash_in or d.cash_out %}Cash in {{ d.cash_in|pesos }}, cash out {{ d.cash_out|pesos }}. {% endif %}Count the drawer to see if it matches the entries.</p>
+  {% endif %}
+
+  <details class="fold" {% if cash_form.problem or not d.count %}open{% endif %}>
+    <summary>{{ "Count again" if d.count else "Count the drawer" }}</summary>
+    <form method="post" action="/day/{{ day }}/cash" data-drawer data-cash-in="{{ d.cash_in }}" data-cash-out="{{ d.cash_out }}">
+      {{ ui.problems([cash_form.problem] if cash_form.problem else []) }}
+      <label class="field">Cash at the start of the day
+        <span class="money"><input name="opening" value="{{ cash_form.opening }}" inputmode="decimal" autocomplete="off" placeholder="0.00"></span>
+        {% if not d.count and d.previous %}<small>From the count on {{ d.previous.business_date|short_day }}. Change it if that is not what you started with.</small>{% endif %}
+      </label>
+      <label class="field">Taken out of the drawer
+        <span class="money"><input name="taken_out" value="{{ cash_form.taken_out }}" inputmode="decimal" autocomplete="off" placeholder="0.00"></span>
+        <small>To the bank or the safe. Not expenses; those are entries.</small>
+      </label>
+      <p class="expected" data-expected hidden>Should be there: <strong></strong></p>
+      <label class="field">Cash you counted
+        <span class="money"><input name="counted" value="{{ cash_form.counted }}" inputmode="decimal" autocomplete="off" placeholder="0.00" required></span>
+      </label>
+      <details class="fold fold-small" data-notes>
+        <summary>Count by bills and coins</summary>
+        <div class="denominations">
+          {% for face in [1000, 500, 200, 100, 50, 20, 10, 5, 1] %}
+          <label><span>₱{{ "{:,}".format(face) }}</span><input type="number" min="0" step="1" inputmode="numeric" data-face="{{ face * 100 }}" aria-label="How many ₱{{ face }}"></label>
+          {% endfor %}
+          <label><span>25¢</span><input type="number" min="0" step="1" inputmode="numeric" data-face="25" aria-label="How many 25 centavo coins"></label>
+        </div>
+      </details>
+      <label class="field">Note <span class="optional">optional</span>
+        <input name="note" value="{{ cash_form.note }}" maxlength="1000" autocomplete="off">
+      </label>
+      <button class="button button-main">Save the count</button>
+    </form>
+  </details>
+</section>
+</div>
+
+<form class="jump" method="get" action="/day">
+  <label>Go to a day <input type="date" name="date" value="{{ day }}" max="{{ today() }}" required></label>
+  <button class="button">Go</button>
+</form>
+{% endblock %}

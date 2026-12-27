@@ -3,12 +3,15 @@
 Every rule about what may enter the books lives here.
 """
 
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import date
 
 from sqlalchemy import func, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm.exc import StaleDataError
 
 from app import dates
 from app.models import (
@@ -87,6 +90,17 @@ class Filters:
 
 def _log(entry: Entry, user: User | None, text: str) -> None:
     entry.events.append(EntryEvent(user_id=user.id if user else None, text=text))
+
+
+@contextmanager
+def _saving(session: Session) -> Iterator[None]:
+    """Make changes and save them, unless someone saved a newer version a moment ago."""
+    try:
+        yield
+        session.commit()
+    except StaleDataError as exc:
+        session.rollback()
+        raise EntryConflict() from exc
 
 
 def _check_version(entry: Entry, version: int | None) -> None:
@@ -204,14 +218,17 @@ def _remember_categories(session: Session, entry: Entry) -> None:
     )
 
 
+def _saved_with(session: Session, token: str | None) -> Entry | None:
+    return session.scalar(select(Entry).where(Entry.client_token == token)) if token else None
+
+
 def create_manual(
     session: Session, user: User, kind: str, data: EntryInput, token: str | None
 ) -> Entry:
     """Save a typed entry. The same token twice returns the first entry."""
-    if token:
-        already = session.scalar(select(Entry).where(Entry.client_token == token))
-        if already:
-            return already
+    already = _saved_with(session, token)
+    if already:
+        return already
     _check(session, kind, data, None, complete=True)
     entry = Entry(
         kind=kind,
@@ -225,7 +242,14 @@ def create_manual(
     _apply(entry, data)
     _log(entry, user, "Added")
     session.add(entry)
-    session.commit()
+    try:
+        session.commit()
+    except IntegrityError:
+        session.rollback()
+        already = _saved_with(session, token)
+        if already is None:
+            raise
+        return already  # the same form arrived twice at the same instant
     return entry
 
 
@@ -236,9 +260,9 @@ def save_draft(
     if entry.status != DRAFT:
         raise EntryError("This entry is already saved in the books.")
     _check(session, entry.kind, data, entry, complete=False)
-    _apply(entry, data)
-    entry.version += 1
-    session.commit()
+    with _saving(session):
+        _apply(entry, data)
+        entry.version += 1
 
 
 def other_reports_for_day(session: Session, entry: Entry, day: date) -> list[Entry]:
@@ -264,9 +288,14 @@ def confirm(
     data: EntryInput,
     version: int | None,
     *,
-    keep_other_reports: bool = False,
+    same_day: str = "",
 ) -> None:
-    """Move a draft into the books."""
+    """Move a draft into the books.
+
+    `same_day` answers what to do with a sales report already saved for that day:
+    "replace" it or "keep" both. It has to be chosen, because the date can be changed
+    on the form after the question was first shown.
+    """
     if entry.status == CONFIRMED and version is not None and entry.version == version + 1:
         return  # a second tap on the same button
     _check_version(entry, version)
@@ -275,18 +304,24 @@ def confirm(
     if entry.scan_state == SCAN_READING:
         raise EntryError("The receipt is still being read. Wait a moment.")
     _check(session, entry.kind, data, entry, complete=True)
-    if not keep_other_reports:
-        for other in other_reports_for_day(session, entry, data.business_date):
-            other.status = VOID
-            other.version += 1
-            _log(other, user, f"Replaced by the newer report, No. {entry.id}")
-    _apply(entry, data)
-    entry.status = CONFIRMED
-    entry.confirmed_at = dates.now_utc()
-    entry.version += 1
-    _remember_categories(session, entry)
-    _log(entry, user, "Checked and saved")
-    session.commit()
+    others = other_reports_for_day(session, entry, data.business_date)
+    if others and same_day not in ("replace", "keep"):
+        raise EntryError(
+            f"There is already a sales report for {dates.long_day(data.business_date)}. "
+            "Choose below whether to use this one instead or keep both."
+        )
+    with _saving(session):
+        if same_day == "replace":
+            for other in others:
+                other.status = VOID
+                other.version += 1
+                _log(other, user, f"Replaced by the newer report, No. {entry.id}")
+        _apply(entry, data)
+        entry.status = CONFIRMED
+        entry.confirmed_at = dates.now_utc()
+        entry.version += 1
+        _remember_categories(session, entry)
+        _log(entry, user, "Checked and saved")
 
 
 def edit(session: Session, user: User, entry: Entry, data: EntryInput, version: int | None) -> None:
@@ -306,20 +341,20 @@ def edit(session: Session, user: User, entry: Entry, data: EntryInput, version: 
     summary = _describe_changes(entry, data)
     if not summary:
         return
-    _apply(entry, data)
-    entry.version += 1
-    _remember_categories(session, entry)
-    _log(entry, user, summary)
-    session.commit()
+    with _saving(session):
+        _apply(entry, data)
+        entry.version += 1
+        _remember_categories(session, entry)
+        _log(entry, user, summary)
 
 
 def void(session: Session, user: User, entry: Entry) -> None:
     if entry.status == VOID:
         return
-    _log(entry, user, "Removed" if entry.status == CONFIRMED else "Discarded")
-    entry.status = VOID
-    entry.version += 1
-    session.commit()
+    with _saving(session):
+        _log(entry, user, "Removed" if entry.status == CONFIRMED else "Discarded")
+        entry.status = VOID
+        entry.version += 1
 
 
 def restore(session: Session, user: User, entry: Entry) -> None:
@@ -331,10 +366,10 @@ def restore(session: Session, user: User, entry: Entry) -> None:
             f"There is already a sales report for {dates.long_day(entry.business_date)}. "
             "Remove that one before bringing this back."
         )
-    entry.status = CONFIRMED if entry.confirmed_at else DRAFT
-    entry.version += 1
-    _log(entry, user, "Brought back")
-    session.commit()
+    with _saving(session):
+        entry.status = CONFIRMED if entry.confirmed_at else DRAFT
+        entry.version += 1
+        _log(entry, user, "Brought back")
 
 
 # --- finding ----------------------------------------------------------------
@@ -353,7 +388,7 @@ def draft_count(session: Session) -> int:
 
 
 def possible_duplicates(session: Session, entry: Entry) -> list[Entry]:
-    """Entries that look like the same piece of paper: same photo, or same day and total."""
+    """Entries that may be the same purchase: same photo, or same day and total."""
     hashes = [attachment.sha256 for attachment in entry.attachments]
     same_file = select(Attachment.entry_id).where(Attachment.sha256.in_(hashes))
     same_amount = (
@@ -361,7 +396,6 @@ def possible_duplicates(session: Session, entry: Entry) -> list[Entry]:
         & (Entry.business_date == entry.business_date)
         & (Entry.total == entry.total)
         & (Entry.total > 0)
-        & (Entry.source == entry.source)
     )
     return list(
         session.scalars(

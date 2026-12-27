@@ -2,94 +2,59 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-## What this is
+Income and expense book for a family resort in the Philippines. Two or three family
+members use it, mostly on phones. `DESIGN.md` holds the spec, the data model and the
+reasons; read it before changing behaviour.
 
-Income/expense tracker for Chateau Leonor Resort (a family resort in the
-Philippines). Replaces hand-kept books. **`DESIGN.md` is the source of truth** —
-read it before doing architecture or data-model work; this file only captures
-what's easy to get wrong or can't be inferred from the (currently minimal) code.
+Claude builds and maintains the whole app. Jude, the owner, is new to programming:
+explain in plain words, one step at a time, when he asks how something works.
 
-## Current state
-
-Design phase. The repo holds `DESIGN.md`, this file, and a real sample POS
-report under `docs/samples/`. **No `backend/` or `frontend/` code exists yet** —
-they arrive per the phase plan in `DESIGN.md`. Do not assume build tooling is
-present; check for `backend/pom.xml` / `frontend/package.json` first.
-
-## Working agreement (important — not a normal repo)
-
-- **Jude writes the Spring Boot backend himself, guided commit by commit.** He
-  is learning. Do **not** silently generate backend code for him — explain,
-  suggest the next slice, and review. Building the frontend and reviewing
-  backend work is Claude's part.
-- Build one **vertical slice** at a time (entity → repository → service →
-  controller), starting with `category`, not layer-by-layer across features.
-
-## Architecture (the big picture)
-
-Everything converges on **one table, `transactions`** — one row per peso
-movement. Three ingestion paths feed it, and all reports are `GROUP BY` queries
-over it:
-
-1. **Manual entry** — row written directly.
-2. **Receipt photo scan** (expenses) — Claude vision API returns itemized JSON;
-   becomes one transaction per line item *after human review*.
-3. **POS daily-report CSV import** (income) — parses the resort's end-of-day
-   export; one transaction per item line *after human review*.
-
-Backend is layered Spring (controller → service → JPA repository → entity),
-organized **by feature package** (`category`, `transaction`, `receipt`,
-`salesreport`, `report`), not by layer. Almost no inheritance — composition via
-constructor injection. The only deliberate polymorphism is
-`ReceiptExtractionService` (interface) with a Claude implementation and a fake
-for tests.
-
-## Invariants that are easy to violate
-
-- **Money is integer centavos** — `long` in Java, `BIGINT` in Postgres,
-  formatted to `₱x.xx` only in the frontend. Never `double`/`float`, never store
-  a formatted string.
-- **Amounts are always positive; `type` (`INCOME`/`EXPENSE`) carries direction.**
-  Enforced by a DB CHECK. Don't introduce negative amounts.
-- **Nothing reaches `transactions` without human confirmation.** Scans and
-  imports land as `PENDING_REVIEW` drafts; a person confirms before rows are
-  written. This review gate is a hard requirement, not a nicety.
-- **Categories are archived, never deleted** — old transactions must keep
-  pointing at the category they were booked under. Category is a self-referencing
-  tree; report totals roll *up* through it (computed in the service layer from a
-  flat `GROUP BY`, not recursive SQL).
-- **`business_date` is a user-chosen `LocalDate` in `Asia/Manila`**, distinct
-  from the `created_at` audit timestamp. The app pins the timezone explicitly —
-  never derive the business date from the server's local clock.
-- **Extraction/parsing stays behind its interface**, with a fake used in tests.
-  Swapping providers should touch one class.
-
-### POS CSV parsing gotchas (see `docs/samples/Report_2026_06_19.csv`)
-
-- The file starts with a **UTF-8 BOM** — strip it or the first field won't match.
-- **Trust the report's item amounts; do not recompute `count × unit price`** —
-  amounts are net of per-item (Senior/PWD) discounts and won't divide evenly.
-- Store the payment split (cash/GCash) and discount totals on the report record
-  for drawer reconciliation, not as transactions.
-
-## Commands (apply once `backend/` is generated — Maven, per DESIGN.md)
+## Commands
 
 ```bash
-cd backend
-./mvnw spring-boot:run          # runs the API; Docker Compose Support starts Postgres
-./mvnw test                     # all tests
-./mvnw test -Dtest=ReportServiceTest              # one test class
-./mvnw test -Dtest=ReportServiceTest#rollsUpTree  # one test method
-./mvnw clean package            # build the jar
+uv run cl-books                                   # http://localhost:8000, data in ./data
+DATA_DIR=/tmp/books PORT=8010 uv run cl-books     # throwaway copy
+uv run pytest                                     # parallel by default
+uv run pytest -n0 tests/test_web.py -k drawer     # one test, no workers
+uv run ruff check && uv run ruff format
+uv run alembic revision --autogenerate -m "..."   # after editing models.py
 ```
 
-Requires Docker running (Postgres container) and Java 21. Secrets
-(`ANTHROPIC_API_KEY`, DB password) come from environment variables via
-`${...}` placeholders in `application.yml` — never hardcoded.
+The app applies migrations when it starts. Review generated ones: SQLite needs batch
+operations, and `env.py` already turns them on.
 
-## Repo / workflow
+## How it fits together
 
-- **Public repo.** Code and docs are world-readable; real financial data lives
-  only in the database, never in the repo.
-- Active branch: `claude/chateau-leonor-accounting-1k1iht`, tracked by **PR #1**.
-  Push to that branch to update the PR; do not open new PRs.
+- An `Entry` with `EntryLine`s is the only money record. Typed entries, receipts and
+  till reports differ only in `source`. Receipts and reports start as `draft`.
+- `app/services/` holds every rule and knows nothing about the web. `app/routes/` reads
+  the form, calls a service and renders. `app/forms.py` keeps the user's raw text so a
+  page with a mistake comes back exactly as typed.
+- `services/entries.py` is the only place that may set `status = confirmed`.
+- Receipt reading: `routes/capture.py` saves the photo, then
+  `receipts.read_into_draft` runs after the response with its own session. The
+  `reading.html` page polls until `scan_state` changes. `ReceiptReader` is a protocol;
+  tests pass a fake into `create_app(settings, reader)`.
+- `web.py` holds templates, sign-in, the cross-site form check and security headers.
+  The content policy forbids inline scripts and `<style>` blocks; `style=""` is allowed.
+
+## Easy to get wrong
+
+- Money is `int` centavos everywhere. Parse with `money.parse_pesos`, show with the
+  `pesos` or `signed` filters. Never `float`.
+- "Today" is `dates.today()`, which is Manila time. Never `date.today()`.
+- Confirmed totals only: any new query on money needs `Entry.status == CONFIRMED`.
+- Never recalculate a till amount from count and price. Discounts are already in it.
+- Void entries and archive categories. Do not delete rows.
+- `cash_counts` stores what was typed; the expected amount and difference are always
+  worked out from entries, so corrections flow through.
+- Changing a confirmed entry goes through `entries.edit`, which checks `version` and
+  writes the history.
+- This repository is public. `data/` and `.env` must never be committed, and neither
+  should real receipts.
+
+## Looks and words
+
+Green-ruled paper, blue ink for money in, red for money out, double rule under totals,
+yellow highlighter only for "needs checking". Say "money in" and "money out", never
+"debit" or "credit". Tap targets are at least 44px. Check pages at 360px wide.

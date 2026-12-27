@@ -46,6 +46,10 @@ def long_day(value: date) -> str:
     return f"{value:%A}, {value:%B} {value.day}, {value.year}"
 
 
+def plain_day(value: date) -> str:
+    return f"{value:%B} {value.day}, {value.year}"
+
+
 def short_day(value: date) -> str:
     return f"{value:%a}, {value:%b} {value.day}"
 

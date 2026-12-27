@@ -9,6 +9,7 @@ from PIL import Image
 
 from app.models import SCAN_DONE, SCAN_FAILED, Category, Entry
 from app.services import categories, entries, receipts
+from app.services.entries import EntryInput, LineInput
 from app.services.files import PhotoError, prepare_photo
 from app.services.receipts import ClaudeReceiptReader, ReadLine, ReadReceipt, ReceiptReadError
 from tests.conftest import TODAY
@@ -129,6 +130,13 @@ def test_same_photo_twice_is_noticed(scan):
 
     found = entries.possible_duplicates(object_session(second), second)
     assert [entry.id for entry in found] == [first.id]
+
+
+def test_receipt_already_typed_in_by_hand_is_noticed(session, scan, user, category):
+    food = category("out", "Food")
+    data = EntryInput(date(2026, 6, 18), [LineInput("Rice", 125000, food)], paid_cash=125000)
+    typed = entries.create_manual(session, user, "out", data, None)
+    assert entries.possible_duplicates(session, scan(reading())) == [typed]
 
 
 # --- photos -------------------------------------------------------------------

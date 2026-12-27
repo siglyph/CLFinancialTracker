@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}{{ year }} · Chateau Leonor{% endblock %}
+{% block page_class %}page-form{% endblock %}
+{% block content %}
+<div class="heading"><h1>{{ year }}</h1>
+  {{ ui.stepper("/year/%d" % (year - 1), "The year before", "/year/%d" % (year + 1) if year < today().year else "", "The year after") }}</div>
+<table class="ledger items year">
+  <thead><tr><th scope="col">Month</th><th scope="col" class="num">In</th><th scope="col" class="num">Out</th><th scope="col" class="num">Left</th></tr></thead>
+  <tbody>
+    {% for first, row in months %}
+    <tr><td><a href="/month/{{ first.strftime('%Y-%m') }}">{{ first.strftime("%b") }}</a></td>{% if row.money_in or row.money_out %}<td class="num">{{ row.money_in|pesos }}</td><td class="num">{{ row.money_out|pesos }}</td><td class="num">{{ row.left|pesos }}</td>{% else %}<td class="num nothing" colspan="3">Nothing recorded</td>{% endif %}</tr>
+    {% endfor %}
+  </tbody>
+  <tfoot><tr><th scope="row">Total</th><td class="num ink-in">{{ total.money_in|pesos }}</td><td class="num ink-out">{{ total.money_out|pesos }}</td><td class="num">{{ total.left|pesos }}</td></tr></tfoot>
+</table>
+<p><a class="button" href="/year/{{ year }}/export.csv">Download for Excel</a></p>
+{% endblock %}
