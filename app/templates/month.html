@@ -6,7 +6,7 @@
 
 {% macro versus(now, before, word) %}
 {%- if word -%}
-{%- if now == before %}Same as {{ word }}{% else %}{{ (now - before)|abs|pesos }} {{ "more" if now > before else "less" }} than {{ word }}{% endif -%}
+{%- if now == before %}Same as <span class="nowrap">{{ word }}</span>{% else %}{{ (now - before)|abs|pesos }} {{ "more" if now > before else "less" }} than <span class="nowrap">{{ word }}</span>{% endif -%}
 {%- endif -%}
 {% endmacro %}
 
