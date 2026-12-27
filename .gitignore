@@ -1,24 +1,24 @@
-# Build output
-target/
+# The books themselves: database, receipt photos, backups, secret key.
+# This repository is public. Never commit this folder.
+/data/
+
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
 dist/
 build/
 
-# Dependencies
-node_modules/
-
-# IDE
+# Editors
 .idea/
-*.iml
 .vscode/
 .DS_Store
-
-# Secrets & local config — never commit credentials
-.env
-.env.*
-*.pem
-
-# Logs
-*.log
-
-# Local data
-receipt-images/
